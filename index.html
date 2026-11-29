@@ -92,6 +92,7 @@
       <button type="button" class="chip" data-q="0">Heute</button>
       <button type="button" class="chip" data-q="1">Morgen</button>
       <button type="button" class="chip" id="qRangeToggle">+ Zeitraum</button>
+      <button type="button" class="chip vac" id="qVacation">Urlaub hinzufügen</button>
     </div>
     <label class="field" id="qToWrap" hidden>
       <span>Bis Datum (TT.MM.JJ)</span>
@@ -99,6 +100,19 @@
     </label>
     <p class="label">Schicht wählen – Antippen speichert sofort</p>
     <div class="opts" id="qOpts"></div>
+  </section>
+
+  <section class="sheet" id="sheet-vacation" role="dialog" aria-modal="true" aria-labelledby="vacTitle" hidden>
+    <div class="grab"></div>
+    <div class="sheet-head">
+      <h2 id="vacTitle">Urlaub hinzufügen</h2>
+      <button class="close" type="button" data-close aria-label="Schließen">✕</button>
+    </div>
+    <p class="muted">Urlaubstage eingeben, mit Komma getrennt (TT.MM.JJ). Beispiel: <code>01.12.26, 02.12.26, 24.12.26</code></p>
+    <textarea id="vacInput" class="vac-input" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="01.12.26, 02.12.26"></textarea>
+    <p id="vacInfo" class="info" aria-live="polite"></p>
+    <button class="btn primary" id="vacApply" type="button" disabled>Als Urlaub eintragen</button>
+    <button class="btn" id="vacBack" type="button">Zurück</button>
   </section>
 
   <section class="sheet" id="sheet-photo" role="dialog" aria-modal="true" aria-labelledby="photoTitle" hidden>
@@ -183,7 +197,7 @@
       <span>Plan importieren (JSON)</span>
     </label>
     <button class="btn danger" id="btnClear" type="button">Alle Schichten löschen</button>
-    <p class="muted small">Dateiformat: <code>{"2026-12-01": "Frühschicht"}</code><br>Gültige Schichten: Frühschicht, Spätschicht, Nachtschicht, Frei, Urlaub, Feiertag, Betriebsruhe.</p>
+    <p class="muted small">Dateiformat: <code>{"2026-12-01": "Frühschicht"}</code><br>Gültige Schichten: Frühschicht, Spätschicht, Nachtschicht, Frei, Urlaub, Feiertag, Betriebsruhe, Z-Tage, O-Tage, Q-Tage.</p>
     <p class="muted small" id="appInfo"></p>
   </section>
 

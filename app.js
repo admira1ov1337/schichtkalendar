@@ -2,7 +2,7 @@
   'use strict';
 
   const P = window.ShiftParser;
-  const VERSION = 'v1.3';
+  const VERSION = 'v1.4';
   const STORAGE_KEY = 'schichtkalender.v1';
 
   const SHIFTS = [
@@ -12,7 +12,10 @@
     { name: 'Frei', short: 'Frei', cls: 't-frei', v: 'frei', def: '#cf3a36' },
     { name: 'Urlaub', short: 'Urlaub', cls: 't-urlaub', v: 'urlaub', def: '#f5d90a' },
     { name: 'Feiertag', short: 'Feier', cls: 't-feier', v: 'feier', def: '#a3a0c4' },
-    { name: 'Betriebsruhe', short: 'BR', cls: 't-betrieb', v: 'betrieb', def: '#64748b' }
+    { name: 'Betriebsruhe', short: 'BR', cls: 't-betrieb', v: 'betrieb', def: '#64748b' },
+    { name: 'Z-Tage', short: 'Z-Tag', cls: 't-z', v: 'z', def: '#8b5cf6' },
+    { name: 'O-Tage', short: 'O-Tag', cls: 't-o', v: 'o', def: '#ec4899' },
+    { name: 'Q-Tage', short: 'Q-Tag', cls: 't-q', v: 'q', def: '#0ea5e9' }
   ];
   const BY_NAME = Object.fromEntries(SHIFTS.map((s) => [s.name, s]));
 
@@ -287,16 +290,35 @@
   // ---------- Schnelles Bearbeiten ----------
   const qDate = $('qDate'), qTo = $('qTo'), qInfo = $('qDateInfo');
 
-  function formatDateInput(el) {
-    const v = el.value.replace(/[^\d./-]/g, '').replace(/[/-]/g, '.');
+  function formatDateStr(raw) {
+    const v = raw.replace(/[^\d./-]/g, '').replace(/[/-]/g, '.');
     const parts = v.split('.');
     // Manuell mit Punkten getippt (z. B. 1.12.26): unverändert lassen
-    if (parts.slice(0, -1).some((p) => p.length === 1)) { el.value = v; return; }
+    if (parts.slice(0, -1).some((p) => p.length === 1)) return v;
     const digits = v.replace(/\./g, '').slice(0, 8);
     let out = digits.slice(0, 2);
     if (digits.length > 2) out += '.' + digits.slice(2, 4);
     if (digits.length > 4) out += '.' + digits.slice(4);
-    el.value = out;
+    return out;
+  }
+  function formatDateInput(el) { el.value = formatDateStr(el.value); }
+
+  // Liste aus Daten: Ziffern werden automatisch zu TT.MM.JJ, getrennt durch ", "
+  function formatDateList(raw) {
+    const trailing = /[,;\s]$/.test(raw);
+    const out = [];
+    raw.split(/[,;\s]+/).filter(Boolean).forEach((tok) => {
+      if (/^\d+$/.test(tok) || /^\d{2}\.\d{2}(\.\d*)?$/.test(tok)) {
+        let d = tok.replace(/\./g, '');
+        while (d.length) {
+          // 6 Ziffern = TT.MM.JJ; beginnt das Jahr mit „20“, bis zu 8 Ziffern (TT.MM.JJJJ)
+          const len = d.length > 6 && d.slice(4, 6) !== '20' ? 6 : Math.min(d.length, 8);
+          out.push(formatDateStr(d.slice(0, len)));
+          d = d.slice(len);
+        }
+      } else out.push(formatDateStr(tok));
+    });
+    return out.join(', ') + (trailing && out.length ? ', ' : '');
   }
 
   function parseDate(str) {
@@ -411,6 +433,51 @@
     updateQuickInfo();
     openSheet('quick');
     setTimeout(() => qDate.focus(), 320);
+  };
+
+  // ---------- Urlaub hinzufügen (mehrere Tage per Komma) ----------
+  const vacInput = $('vacInput'), vacInfo = $('vacInfo'), vacApply = $('vacApply');
+  let vacDates = [];
+
+  function parseVacation() {
+    const toks = vacInput.value.split(/[,;\s]+/).filter(Boolean);
+    const ok = new Map(), bad = [];
+    toks.forEach((t) => { const d = parseDate(t); if (d) ok.set(keyOf(d), d); else bad.push(t); });
+    vacDates = Array.from(ok.values()).sort((a, b) => a - b);
+    return { bad, count: vacDates.length };
+  }
+  function updateVacation() {
+    const { bad, count } = parseVacation();
+    if (bad.length) {
+      vacInfo.className = 'info err';
+      vacInfo.textContent = 'Ungültig: ' + bad.join(', ');
+    } else if (count) {
+      vacInfo.className = 'info ok';
+      vacInfo.textContent = count + (count === 1 ? ' Tag' : ' Tage') + ': ' + shortDate(vacDates[0]) + (count > 1 ? ' … ' + shortDate(vacDates[count - 1]) : '');
+    } else { vacInfo.className = 'info'; vacInfo.textContent = ''; }
+    vacApply.disabled = !count || !!bad.length;
+    vacApply.textContent = count ? 'Als Urlaub eintragen (' + count + ')' : 'Als Urlaub eintragen';
+  }
+  vacInput.addEventListener('input', () => {
+    const f = formatDateList(vacInput.value);
+    if (f !== vacInput.value) { vacInput.value = f; vacInput.setSelectionRange(f.length, f.length); }
+    updateVacation();
+  });
+  $('qVacation').onclick = () => {
+    vacInput.value = qDate.value.trim() && parseDate(qDate.value) ? shortDate(parseDate(qDate.value)) + ', ' : '';
+    updateVacation();
+    openSheet('vacation');
+    setTimeout(() => vacInput.focus(), 320);
+  };
+  $('vacBack').onclick = () => { openSheet('quick'); };
+  vacApply.onclick = () => {
+    if (!parseVacation().count) return;
+    vacDates.forEach((d) => setShift(keyOf(d), 'Urlaub'));
+    persist();
+    gotoMonth(vacDates[0].getFullYear(), vacDates[0].getMonth());
+    const n = vacDates.length;
+    closeSheet();
+    toast(n + (n === 1 ? ' Tag' : ' Tage') + ' als Urlaub eingetragen');
   };
 
   // ---------- Foto-Import ----------

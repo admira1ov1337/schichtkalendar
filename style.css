@@ -17,6 +17,9 @@
   --urlaub-bg: #f5d90a; --urlaub-fg: #0f172a;
   --feier-bg: #a3a0c4; --feier-fg: #0f172a;
   --betrieb-bg: #64748b; --betrieb-fg: #ffffff;
+  --z-bg: #8b5cf6; --z-fg: #ffffff;
+  --o-bg: #ec4899; --o-fg: #ffffff;
+  --q-bg: #0ea5e9; --q-fg: #ffffff;
   color-scheme: light;
 }
 
@@ -112,6 +115,13 @@ main { padding: 0 14px; margin-top: -44px; }
 .t-urlaub { --bg-t: var(--urlaub-bg); --fg-t: var(--urlaub-fg); }
 .t-feier { --bg-t: var(--feier-bg); --fg-t: var(--feier-fg); }
 .t-betrieb { --bg-t: var(--betrieb-bg); --fg-t: var(--betrieb-fg); }
+.t-z { --bg-t: var(--z-bg); --fg-t: var(--z-fg); }
+.t-o { --bg-t: var(--o-bg); --fg-t: var(--o-fg); }
+.t-q { --bg-t: var(--q-bg); --fg-t: var(--q-fg); }
+.chip.vac { background: var(--urlaub-bg); color: var(--urlaub-fg); font-weight: 800; }
+.chip.vac:active { filter: brightness(.9); background: var(--urlaub-bg); color: var(--urlaub-fg); }
+textarea.vac-input { width: 100%; min-height: 96px; padding: 14px 16px; border-radius: 16px; border: 2px solid transparent; background: var(--cell); font: inherit; font-size: 20px; font-weight: 700; letter-spacing: .3px; outline: none; resize: vertical; }
+textarea.vac-input:focus { border-color: var(--accent); }
 
 /* Übersicht */
 .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
