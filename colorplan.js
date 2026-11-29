@@ -226,7 +226,10 @@
   // Grobe Suche über Lage (Schrittweite step), dann Feinanpassung der besten Kandidaten.
   // Ein kleiner Abstandsstrafwert verhindert, dass die periodische Gitterstruktur um eine Zeile/Spalte verrutscht.
   function search(score0, xc, yc, cwc, chc, dxr, dyr, step) {
-    const score = (x, y, cw, ch) => score0(x, y, cw, ch) - 0.05 * Math.abs(x - xc) - 0.12 * Math.abs(y - yc);
+    // Die Suche bleibt im Fenster: sonst springt das periodische Gitter um eine Zeile/Spalte
+    const score = (x, y, cw, ch) => (Math.abs(x - xc) > dxr + 1 || Math.abs(y - yc) > dyr + 1
+      ? -1e9
+      : score0(x, y, cw, ch) - 0.05 * Math.abs(x - xc) - 0.12 * Math.abs(y - yc));
     const cands = [];
     for (let dy = -dyr; dy <= dyr; dy += step) {
       for (let dx = -dxr; dx <= dxr; dx += step) {
@@ -249,6 +252,28 @@
     return best;
   }
 
+  // Robuste Gerade v = a + b*idx durch die meisten Punkte (RANSAC über Punktpaare)
+  function robustLine(pts, thr, maxSlope) {
+    let best = null;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        if (pts[i].idx === pts[j].idx) continue;
+        const b = (pts[j].v - pts[i].v) / (pts[j].idx - pts[i].idx);
+        if (Math.abs(b) > maxSlope) continue;
+        const a = pts[i].v - b * pts[i].idx;
+        const inl = pts.filter((p) => Math.abs(p.v - (a + b * p.idx)) <= thr);
+        const sc = inl.length - 0.01 * Math.abs(b);
+        if (!best || sc > best.sc) best = { sc, inl };
+      }
+    }
+    if (!best) { const m = median(pts.map((p) => p.v)); return () => m; }
+    const n = best.inl.length, mi = best.inl.reduce((s, p) => s + p.idx, 0) / n, mv = best.inl.reduce((s, p) => s + p.v, 0) / n;
+    let sxx = 0, sxy = 0;
+    best.inl.forEach((p) => { sxx += (p.idx - mi) ** 2; sxy += (p.idx - mi) * (p.v - mv); });
+    const b = sxx > 0 ? sxy / sxx : 0, a = mv - b * mi;
+    return (idx) => a + b * idx;
+  }
+
   function fitBlocks(rect) {
     const { width: W, height: H } = rect;
     const gray = toGray(rect);
@@ -256,20 +281,28 @@
     const ridge = new Float32Array(W * H);
     for (let i = 0; i < ridge.length; i++) ridge[i] = Math.max(0, blur[i] - gray[i]);
     const score = makeScorer(ridge, W, H);
+    const nomX = (c) => c * W / 3 + 3, nomY = (r) => TPL.bands[r][0] + TPL.rowTop;
+    const first = [];
+    for (let m = 0; m < 12; m++) {
+      const r = (m / 3) | 0, c = m % 3;
+      first.push(search(score, nomX(c), nomY(r), TPL.cw, TPL.ch, 40, 22, 3));
+    }
+    // Alle Blöcke sitzen auf einer gemeinsamen, leicht verkippten Gitterlage:
+    // Ausreißer (z. B. um eine Zeile verrutscht) werden per RANSAC erkannt und ignoriert.
+    const predY = robustLine(first.map((f, m) => ({ idx: (m / 3) | 0, v: f.y - nomY((m / 3) | 0) })), 7, 12);
+    const predX = robustLine(first.map((f, m) => ({ idx: m % 3, v: f.x - nomX(m % 3) })), 10, 20);
+    const mcw = [0, 1, 2].map((c) => median([0, 1, 2, 3].map((r) => first[r * 3 + c].cw)));
+    const mch = median(first.map((f) => f.ch));
     const fits = [];
+    let edge = 0;
     for (let m = 0; m < 12; m++) {
       const r = (m / 3) | 0, c = m % 3;
-      fits.push(search(score, c * W / 3 + 3, TPL.bands[r][0] + TPL.rowTop, TPL.cw, TPL.ch, 42, 22, 3));
+      const xc = nomX(c) + predX(c), yc = nomY(r) + predY(r);
+      const f = search(score, xc, yc, mcw[c], mch, 12, 10, 2);
+      if (Math.abs(f.x - xc) >= 11 || Math.abs(f.y - yc) >= 9) edge++;
+      fits.push(f);
     }
-    // zweiter Durchgang: Blöcke einer Spalte bzw. Zeile gehören zusammen – Ausreißer nachziehen
-    const mx = [0, 1, 2].map((c) => median([0, 1, 2, 3].map((r) => fits[r * 3 + c].x - c * W / 3)));
-    const mcw = [0, 1, 2].map((c) => median([0, 1, 2, 3].map((r) => fits[r * 3 + c].cw)));
-    const my = [0, 1, 2, 3].map((r) => median([0, 1, 2].map((c) => fits[r * 3 + c].y - TPL.bands[r][0])));
-    const mch = median(fits.map((f) => f.ch));
-    for (let m = 0; m < 12; m++) {
-      const r = (m / 3) | 0, c = m % 3;
-      fits[m] = search(score, c * W / 3 + mx[c], TPL.bands[r][0] + my[r], mcw[c], mch, 10, 8, 2);
-    }
+    fits.edge = edge;
     return fits;
   }
 
@@ -436,13 +469,13 @@
       if (!best || y.rate < best.rate) best = { rot: k, quad, q, rect, fits, months, year: y.year, rate: y.rate, viol: y.viol };
     }
     const cl = classifyYear(best.months, best.year);
-    return Object.assign(best, cl, { ok: best.rate < 0.02 && plausible(cl.counts, best.fits) });
+    return Object.assign(best, cl, { ok: best.rate < 0.02 && best.fits.edge <= 2 && plausible(cl.counts, best.fits) });
   }
 
   function reclassify(res, year) {
     const v = yearViolations(res.months, year);
     const cl = classifyYear(res.months, year);
-    return Object.assign({}, res, cl, { year, viol: v.viol, rate: v.pad ? v.viol / v.pad : 1, ok: v.pad ? v.viol / v.pad < 0.02 && plausible(cl.counts, res.fits) : false });
+    return Object.assign({}, res, cl, { year, viol: v.viol, rate: v.pad ? v.viol / v.pad : 1, ok: v.pad ? v.viol / v.pad < 0.02 && res.fits.edge <= 2 && plausible(cl.counts, res.fits) : false });
   }
 
   const api = { TPL, CLS, COLOR_NAMES, analyze, reclassify, detectFrame, warp, fitBlocks, rotateQuad };

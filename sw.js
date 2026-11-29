@@ -1,4 +1,4 @@
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const CACHE = 'schichtkalender-' + VERSION;
 
 const SHELL = [
@@ -25,7 +25,7 @@ const OCR = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
     // OCR-Dateien sind groß: bei Fehlern nicht die Installation abbrechen
     await Promise.allSettled(OCR.map((u) => cache.add(u)));
     await self.skipWaiting();
@@ -48,16 +48,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req, { ignoreSearch: true });
-    if (cached) {
-      // App-Dateien im Hintergrund aktualisieren, große OCR-Dateien nie
-      if (!isVendor) event.waitUntil(fetch(req).then((r) => r.ok && cache.put(req, r)).catch(() => {}));
-      return cached;
-    }
+    // Große OCR-Dateien: Cache zuerst. App-Dateien: Netz zuerst (immer aktuell), offline aus dem Cache.
+    if (cached && isVendor) return cached;
     try {
-      const res = await fetch(req);
+      const res = await fetch(req, isVendor ? undefined : { cache: 'no-cache' });
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (e) {
+      if (cached) return cached;
       if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
       return Response.error();
     }

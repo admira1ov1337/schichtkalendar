@@ -2,7 +2,7 @@
   'use strict';
 
   const P = window.ShiftParser;
-  const VERSION = 'v1.1';
+  const VERSION = 'v1.2';
   const STORAGE_KEY = 'schichtkalender.v1';
 
   const SHIFTS = [
@@ -527,8 +527,10 @@
       setProgress(10, 'Farbplan wird gesucht …');
       await tick();
       cp = null;
-      try { cp = CP.analyze(work.img, { yearHint: parseInt(pYear.value, 10) || view.y }); }
-      catch (e) { console.error(e); }
+      try {
+        if (!CP) { await loadScript('colorplan.js'); CP = window.ColorPlan; }
+        cp = CP.analyze(work.img, { yearHint: parseInt(pYear.value, 10) || view.y });
+      } catch (e) { console.error(e); }
       if (cp && cp.ok) {
         setProgress(100, 'Fertig');
         showColorReview();
@@ -622,7 +624,7 @@
   };
 
   // ---------- Farbplan (Jahreskalender mit farbigen Feldern) ----------
-  const CP = window.ColorPlan;
+  let CP = window.ColorPlan;
   // Standard-Zuordnung in der Reihenfolge der Farbklassen: Grün, Weiß, Türkis, Rot, Grau-Violett, Gelb
   const CP_DEFAULT = ['Frühschicht', 'Spätschicht', 'Nachtschicht', 'Frei', 'Feiertag', 'Urlaub'];
   const CP_SWATCH = ['#2e8b3c', '#ffffff', '#2aa08f', '#cf3a3a', '#a5a2cc', '#f5d90a'];
@@ -936,6 +938,14 @@
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    // Neue App-Version übernehmen, sobald der neue Service Worker aktiv ist
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || openId) return;
+      reloaded = true;
+      location.reload();
+    });
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
   }
 })();
