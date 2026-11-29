@@ -10,12 +10,12 @@
   --danger: #e11d48;
   --shadow: 0 8px 28px rgba(30, 41, 90, .10);
 
-  --frueh-bg: #fbbf24; --frueh-fg: #422006;
-  --spaet-bg: #f97316; --spaet-fg: #ffffff;
-  --nacht-bg: #4f46e5; --nacht-fg: #ffffff;
-  --frei-bg: #34d399;  --frei-fg: #022c22;
-  --urlaub-bg: #38bdf8; --urlaub-fg: #082f49;
-  --feier-bg: #a5a2cc; --feier-fg: #1e1b4b;
+  --frueh-bg: #2e8b3a; --frueh-fg: #ffffff;
+  --spaet-bg: #ffffff; --spaet-fg: #0f172a;
+  --nacht-bg: #2a9a86; --nacht-fg: #ffffff;
+  --frei-bg: #cf3a36;  --frei-fg: #ffffff;
+  --urlaub-bg: #f5d90a; --urlaub-fg: #0f172a;
+  --feier-bg: #a3a0c4; --feier-fg: #0f172a;
   --betrieb-bg: #64748b; --betrieb-fg: #ffffff;
   color-scheme: light;
 }
@@ -237,6 +237,22 @@ code { background: var(--cell); padding: 1px 6px; border-radius: 6px; font-size:
 .cornerwrap { position: relative; margin-bottom: 12px; }
 #cornerCanvas { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--cell); touch-action: none; }
 #loupe { position: absolute; top: 8px; left: 8px; width: 110px; height: 110px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); pointer-events: none; }
+
+/* Farben-Editor */
+.subhead { margin: 14px 2px 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.colorlist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.crow { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--cell); }
+.crow .nm { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; }
+.crow .nm small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.crow input[type=color] { width: 48px; height: 36px; padding: 0; border: 2px solid var(--line); border-radius: 10px; background: none; cursor: pointer; }
+.crow .reset { font-size: 13px; font-weight: 600; color: var(--accent); padding: 6px 8px; }
+.crow .reset:disabled { opacity: .35; }
+.check { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.check input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.cell[class*="t-"] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); }
+.cell.today[class*="t-"] { box-shadow: inset 0 0 0 2.5px var(--text); }
+.opt { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); }
+.leg i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
 
 /* Dialog + Toast */
 .dialog-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(2, 6, 23, .55); padding: 24px; animation: fade .15s ease; }

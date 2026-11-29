@@ -133,6 +133,7 @@
       <label class="field"><span>Jahr</span><select id="cpYear"></select></label>
       <p class="label">Farbzuordnung</p>
       <div id="cpMap" class="cpmap"></div>
+      <label class="check"><input type="checkbox" id="cpTakeColors" checked><span>Farben aus dem Foto für die Schichten übernehmen (außer selbst gewählte)</span></label>
       <div class="row2">
         <button class="btn" id="cpAdjust" type="button">Ausrichtung anpassen</button>
         <button class="btn primary" id="cpApply" type="button">Übernehmen</button>
@@ -140,7 +141,7 @@
       <button class="btn" id="cpBack" type="button">Anderes Foto</button>
     </div>
     <div id="photoStepCorners" hidden>
-      <p class="muted">Ziehe die vier Punkte auf die Ecken des Plans (äußerer, schwarzer Rahmen).</p>
+      <p class="muted" id="cornerHint">Ziehe die vier Punkte auf die Ecken des Plans (äußerer, schwarzer Rahmen).</p>
       <div class="cornerwrap">
         <canvas id="cornerCanvas"></canvas>
         <canvas id="loupe" width="110" height="110" hidden></canvas>
@@ -172,6 +173,10 @@
       <button class="close" type="button" data-close aria-label="Schließen">✕</button>
     </div>
     <p id="dataInfo" class="muted"></p>
+    <h3 class="subhead">Farben</h3>
+    <div id="colorList" class="colorlist"></div>
+    <p class="muted small">Tippe auf ein Farbfeld, um die Farbe einer Schicht selbst zu wählen. „Zurücksetzen“ stellt die Standardfarbe wieder her; Fotos übernehmen Farben nur für Schichten ohne eigene Wahl.</p>
+    <h3 class="subhead">Plan</h3>
     <button class="btn primary" id="btnExport" type="button">Plan exportieren (JSON)</button>
     <label class="btn file">
       <input type="file" id="importInput" accept=".json,application/json,text/plain" class="vh">

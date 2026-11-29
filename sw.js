@@ -1,4 +1,4 @@
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const CACHE = 'schichtkalender-' + VERSION;
 
 const SHELL = [
@@ -48,10 +48,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req, { ignoreSearch: true });
-    // Große OCR-Dateien: Cache zuerst. App-Dateien: Netz zuerst (immer aktuell), offline aus dem Cache.
+    // Große OCR-Dateien: Cache zuerst. App-Dateien: Netz zuerst (immer aktuell), bei schlechter Verbindung nach 3 s aus dem Cache.
     if (cached && isVendor) return cached;
     try {
-      const res = await fetch(req, isVendor ? undefined : { cache: 'no-cache' });
+      const net = fetch(req, isVendor ? undefined : { cache: 'no-cache' });
+      const res = cached && !isVendor
+        ? await Promise.race([net, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))])
+        : await net;
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (e) {

@@ -2,23 +2,48 @@
   'use strict';
 
   const P = window.ShiftParser;
-  const VERSION = 'v1.2';
+  const VERSION = 'v1.3';
   const STORAGE_KEY = 'schichtkalender.v1';
 
   const SHIFTS = [
-    { name: 'Frühschicht', short: 'Früh', cls: 't-frueh' },
-    { name: 'Spätschicht', short: 'Spät', cls: 't-spaet' },
-    { name: 'Nachtschicht', short: 'Nacht', cls: 't-nacht' },
-    { name: 'Frei', short: 'Frei', cls: 't-frei' },
-    { name: 'Urlaub', short: 'Urlaub', cls: 't-urlaub' },
-    { name: 'Feiertag', short: 'Feier', cls: 't-feier' },
-    { name: 'Betriebsruhe', short: 'BR', cls: 't-betrieb' }
+    { name: 'Frühschicht', short: 'Früh', cls: 't-frueh', v: 'frueh', def: '#2e8b3a' },
+    { name: 'Spätschicht', short: 'Spät', cls: 't-spaet', v: 'spaet', def: '#ffffff' },
+    { name: 'Nachtschicht', short: 'Nacht', cls: 't-nacht', v: 'nacht', def: '#2a9a86' },
+    { name: 'Frei', short: 'Frei', cls: 't-frei', v: 'frei', def: '#cf3a36' },
+    { name: 'Urlaub', short: 'Urlaub', cls: 't-urlaub', v: 'urlaub', def: '#f5d90a' },
+    { name: 'Feiertag', short: 'Feier', cls: 't-feier', v: 'feier', def: '#a3a0c4' },
+    { name: 'Betriebsruhe', short: 'BR', cls: 't-betrieb', v: 'betrieb', def: '#64748b' }
   ];
-  const SHIFT_HEX = {
-    'Frühschicht': '#fbbf24', 'Spätschicht': '#f97316', 'Nachtschicht': '#4f46e5', 'Frei': '#34d399',
-    'Urlaub': '#38bdf8', 'Feiertag': '#a5a2cc', 'Betriebsruhe': '#64748b'
-  };
   const BY_NAME = Object.fromEntries(SHIFTS.map((s) => [s.name, s]));
+
+  // ---------- Schichtfarben (eigene Auswahl oder aus dem Foto) ----------
+  const COLOR_KEY = 'schichtkalender.colors.v1';
+  let colors = (() => {
+    try {
+      const o = JSON.parse(localStorage.getItem(COLOR_KEY) || '{}');
+      const clean = {};
+      for (const s of SHIFTS) if (o[s.name] && /^#[0-9a-f]{6}$/i.test(o[s.name].hex)) clean[s.name] = { hex: o[s.name].hex.toLowerCase(), src: o[s.name].src === 'photo' ? 'photo' : 'user' };
+      return clean;
+    } catch (e) { return {}; }
+  })();
+  const shiftHex = (name) => (colors[name] ? colors[name].hex : BY_NAME[name].def);
+  const rgbToHex = (rgb) => '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  function textOn(hex) {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#0f172a' : '#ffffff';
+  }
+  function applyColors() {
+    const st = document.documentElement.style;
+    for (const s of SHIFTS) {
+      const hex = shiftHex(s.name);
+      st.setProperty('--' + s.v + '-bg', hex);
+      st.setProperty('--' + s.v + '-fg', textOn(hex));
+    }
+  }
+  function saveColors() {
+    try { localStorage.setItem(COLOR_KEY, JSON.stringify(colors)); } catch (e) { /* Speicher voll */ }
+  }
+  applyColors();
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
@@ -531,7 +556,7 @@
         if (!CP) { await loadScript('colorplan.js'); CP = window.ColorPlan; }
         cp = CP.analyze(work.img, { yearHint: parseInt(pYear.value, 10) || view.y });
       } catch (e) { console.error(e); }
-      if (cp && cp.ok) {
+      if (cp && (cp.ok || looksColored(cp))) {
         setProgress(100, 'Fertig');
         showColorReview();
         return;
@@ -560,6 +585,14 @@
         if (parsed2.entries.length > parsed.entries.length) { parsed = parsed2; res = res2; }
       }
       setProgress(100, 'Fertig');
+      if (!parsed.entries.length && work) {
+        // Weder Farbplan noch Text sicher erkannt: Ecken des Plans von Hand setzen lassen
+        setProgress(100, 'Fertig');
+        $('cornerHint').textContent = 'Der Plan wurde nicht automatisch gefunden. Ziehe die vier Punkte auf die Ecken des Plans (äußerer, schwarzer Rahmen) und tippe auf „Erkennen“.';
+        openCorners(cp && cp.quad);
+        $('photoProgress').hidden = true;
+        return;
+      }
       showReview(parsed, res.text || '');
     } catch (err) {
       console.error(err);
@@ -627,7 +660,12 @@
   let CP = window.ColorPlan;
   // Standard-Zuordnung in der Reihenfolge der Farbklassen: Grün, Weiß, Türkis, Rot, Grau-Violett, Gelb
   const CP_DEFAULT = ['Frühschicht', 'Spätschicht', 'Nachtschicht', 'Frei', 'Feiertag', 'Urlaub'];
-  const CP_SWATCH = ['#2e8b3c', '#ffffff', '#2aa08f', '#cf3a3a', '#a5a2cc', '#f5d90a'];
+  const cpName = (i) => (CP.COLOR_NAMES[i] || 'Weitere Farbe ' + (i - CP.COLOR_NAMES.length + 1));
+  // Ein Plan gilt als Farbplan, wenn deutlich mehr als nur Weiß erkannt wurde
+  const looksColored = (r) => {
+    const total = r.counts.reduce((a, b) => a + b, 0) || 1;
+    return (total - r.counts[1]) / total >= 0.3 && r.counts.filter((n) => n >= 3).length >= 3;
+  };
 
   async function loadWork(url) {
     const img = await loadImage(url);
@@ -654,7 +692,7 @@
       const type = c.cls >= 0 ? cpMapping[c.cls] : '';
       ctx.beginPath();
       ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
-      ctx.fillStyle = type ? SHIFT_HEX[type] : '#000000';
+      ctx.fillStyle = type ? shiftHex(type) : '#000000';
       ctx.fill();
       ctx.stroke();
     });
@@ -663,22 +701,24 @@
   function renderCpMap() {
     const box = $('cpMap');
     box.replaceChildren();
-    CP.COLOR_NAMES.forEach((name, i) => {
+    cp.counts.forEach((count, i) => {
+      if (i >= 6 && !count) return;
+      const name = cpName(i);
       const row = document.createElement('div');
       row.className = 'cprow';
       const sw = document.createElement('i');
       sw.className = 'sw';
-      sw.style.background = CP_SWATCH[i];
+      sw.style.background = rgbToHex(cp.classRgb[i]);
       const nm = document.createElement('div');
       nm.className = 'nm';
       nm.textContent = name;
       const small = document.createElement('small');
-      small.textContent = cp.counts[i] + (cp.counts[i] === 1 ? ' Tag' : ' Tage');
+      small.textContent = count + (count === 1 ? ' Tag' : ' Tage');
       nm.appendChild(small);
       const sel = document.createElement('select');
       SHIFTS.forEach((s) => sel.appendChild(new Option(s.name, s.name)));
       sel.appendChild(new Option('Nicht übernehmen', ''));
-      sel.value = cpMapping[i];
+      sel.value = cpMapping[i] || '';
       sel.setAttribute('aria-label', 'Schicht für ' + name);
       sel.onchange = () => { cpMapping[i] = sel.value; updateCpApply(); drawColorPreview(); };
       row.append(sw, nm, sel);
@@ -705,7 +745,7 @@
     const days = cp.cells.length;
     $('cpSummary').textContent = cp.ok
       ? 'Farbplan erkannt: ' + days + ' Tage für ' + cp.year + ' – bitte prüfen:'
-      : '⚠ Erkennung unsicher (' + days + ' Tage für ' + cp.year + ') – bitte Vorschau prüfen oder die Ausrichtung anpassen:';
+      : '⚠ Erkennung unsicher (' + days + ' Tage für ' + cp.year + ') – bitte Vorschau prüfen oder „Ausrichtung anpassen“ tippen:';
     fillCpYears();
     renderCpMap();
     drawColorPreview();
@@ -733,6 +773,15 @@
       const type = c.cls >= 0 ? cpMapping[c.cls] : '';
       if (type) { setShift(c.date, type); n++; }
     });
+    // Farben aus dem Foto übernehmen – nur für Schichten ohne eigene (selbst gewählte) Farbe
+    if ($('cpTakeColors').checked) {
+      cpMapping.forEach((type, i) => {
+        if (!type || !cp.counts[i] || (colors[type] && colors[type].src === 'user')) return;
+        colors[type] = { hex: rgbToHex(cp.classRgb[i]), src: 'photo' };
+      });
+      saveColors();
+      applyColors();
+    }
     persist();
     const now = new Date();
     gotoMonth(cp.year, now.getFullYear() === cp.year ? now.getMonth() : 0);
@@ -851,10 +900,48 @@
   };
 
   // ---------- Import / Export ----------
+  function renderColorEditor() {
+    const box = $('colorList');
+    box.replaceChildren();
+    SHIFTS.forEach((s) => {
+      const row = document.createElement('div');
+      row.className = 'crow';
+      const input = document.createElement('input');
+      input.type = 'color';
+      input.value = shiftHex(s.name);
+      input.setAttribute('aria-label', 'Farbe für ' + s.name);
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = s.name;
+      const small = document.createElement('small');
+      const label = () => { small.textContent = colors[s.name] ? (colors[s.name].src === 'user' ? 'Eigene Farbe' : 'Aus dem Foto') : 'Standard'; };
+      label();
+      nm.appendChild(small);
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'reset';
+      reset.textContent = 'Zurücksetzen';
+      reset.disabled = !colors[s.name];
+      input.addEventListener('input', () => {
+        colors[s.name] = { hex: input.value.toLowerCase(), src: 'user' };
+        saveColors(); applyColors(); label(); reset.disabled = false;
+      });
+      input.addEventListener('change', () => render());
+      reset.onclick = () => {
+        delete colors[s.name];
+        saveColors(); applyColors(); render();
+        input.value = shiftHex(s.name); label(); reset.disabled = true;
+      };
+      row.append(input, nm, reset);
+      box.appendChild(row);
+    });
+  }
+
   function openData() {
     const n = Object.keys(data).length;
     $('dataInfo').textContent = n ? n + (n === 1 ? ' Schicht' : ' Schichten') + ' auf diesem Gerät gespeichert.' : 'Noch keine Schichten gespeichert.';
     $('appInfo').textContent = 'Schichtkalender ' + VERSION + ' · funktioniert auch ohne Internet';
+    renderColorEditor();
     openSheet('data');
   }
   $('tabData').onclick = openData;
