@@ -1,4 +1,4 @@
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const CACHE = 'schichtkalender-' + VERSION;
 
 const SHELL = [
@@ -7,6 +7,7 @@ const SHELL = [
   'style.css',
   'app.js',
   'parser.js',
+  'colorplan.js',
   'manifest.json',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',

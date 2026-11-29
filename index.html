@@ -108,7 +108,7 @@
       <button class="close" type="button" data-close aria-label="Schließen">✕</button>
     </div>
     <div id="photoStep1">
-      <p class="muted">Fotografiere deinen Schichtplan oder wähle ein Bild aus. Die Texterkennung läuft komplett auf dem Gerät.</p>
+      <p class="muted">Fotografiere deinen Schichtplan oder wähle ein Bild aus – Farbpläne (z. B. Jahreskalender) und Pläne mit Text werden automatisch erkannt. Alles läuft komplett auf dem Gerät.</p>
       <label class="btn primary file">
         <input type="file" id="photoInput" accept="image/*" class="vh">
         <span id="photoPick">Foto aufnehmen / auswählen</span>
@@ -118,11 +118,36 @@
         <label class="field"><span>Monat</span><select id="pMonth"></select></label>
         <label class="field"><span>Jahr</span><input id="pYear" type="number" inputmode="numeric" min="2000" max="2100"></label>
       </div>
-      <p class="muted small">Wird nur verwendet, wenn Monat oder Jahr im Foto nicht erkannt werden.</p>
+      <p class="muted small">Nur wichtig, wenn Monat oder Jahr im Foto nicht erkannt werden.</p>
       <button class="btn primary" id="photoGo" type="button" disabled>Schichten erkennen</button>
       <div id="photoProgress" hidden>
         <div class="bar"><i id="photoBar"></i></div>
         <p id="photoStatus" class="muted"></p>
+      </div>
+    </div>
+    <div id="photoStepColor" hidden>
+      <p id="cpSummary" class="summary"></p>
+      <div class="cpwrap" id="cpWrap"><canvas id="cpCanvas" class="cpcanvas"></canvas></div>
+      <div class="chips"><button type="button" class="chip" id="cpZoom">Vorschau vergrößern</button></div>
+      <p class="muted small">Die Punkte zeigen die erkannte Schicht pro Tag – sie sollten zur Farbe darunter passen.</p>
+      <label class="field"><span>Jahr</span><select id="cpYear"></select></label>
+      <p class="label">Farbzuordnung</p>
+      <div id="cpMap" class="cpmap"></div>
+      <div class="row2">
+        <button class="btn" id="cpAdjust" type="button">Ausrichtung anpassen</button>
+        <button class="btn primary" id="cpApply" type="button">Übernehmen</button>
+      </div>
+      <button class="btn" id="cpBack" type="button">Anderes Foto</button>
+    </div>
+    <div id="photoStepCorners" hidden>
+      <p class="muted">Ziehe die vier Punkte auf die Ecken des Plans (äußerer, schwarzer Rahmen).</p>
+      <div class="cornerwrap">
+        <canvas id="cornerCanvas"></canvas>
+        <canvas id="loupe" width="110" height="110" hidden></canvas>
+      </div>
+      <div class="row2">
+        <button class="btn" id="cornerBack" type="button">Zurück</button>
+        <button class="btn primary" id="cornerGo" type="button">Erkennen</button>
       </div>
     </div>
     <div id="photoStep2" hidden>
@@ -132,6 +157,7 @@
         <summary>Erkannter Text anzeigen</summary>
         <pre id="photoRaw"></pre>
       </details>
+      <button class="btn" id="photoManual" type="button" hidden>Als Farbplan ausrichten</button>
       <div class="row2">
         <button class="btn" id="photoBack" type="button">Zurück</button>
         <button class="btn primary" id="photoApply" type="button">Übernehmen</button>
@@ -152,7 +178,7 @@
       <span>Plan importieren (JSON)</span>
     </label>
     <button class="btn danger" id="btnClear" type="button">Alle Schichten löschen</button>
-    <p class="muted small">Dateiformat: <code>{"2026-12-01": "Frühschicht"}</code><br>Gültige Schichten: Frühschicht, Spätschicht, Nachtschicht, Frei, Urlaub, Betriebsruhe.</p>
+    <p class="muted small">Dateiformat: <code>{"2026-12-01": "Frühschicht"}</code><br>Gültige Schichten: Frühschicht, Spätschicht, Nachtschicht, Frei, Urlaub, Feiertag, Betriebsruhe.</p>
     <p class="muted small" id="appInfo"></p>
   </section>
 
@@ -167,6 +193,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="parser.js"></script>
+  <script src="colorplan.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

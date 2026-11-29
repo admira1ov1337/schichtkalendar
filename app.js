@@ -2,7 +2,7 @@
   'use strict';
 
   const P = window.ShiftParser;
-  const VERSION = 'v1.0';
+  const VERSION = 'v1.1';
   const STORAGE_KEY = 'schichtkalender.v1';
 
   const SHIFTS = [
@@ -11,8 +11,13 @@
     { name: 'Nachtschicht', short: 'Nacht', cls: 't-nacht' },
     { name: 'Frei', short: 'Frei', cls: 't-frei' },
     { name: 'Urlaub', short: 'Urlaub', cls: 't-urlaub' },
+    { name: 'Feiertag', short: 'Feier', cls: 't-feier' },
     { name: 'Betriebsruhe', short: 'BR', cls: 't-betrieb' }
   ];
+  const SHIFT_HEX = {
+    'Frühschicht': '#fbbf24', 'Spätschicht': '#f97316', 'Nachtschicht': '#4f46e5', 'Frei': '#34d399',
+    'Urlaub': '#38bdf8', 'Feiertag': '#a5a2cc', 'Betriebsruhe': '#64748b'
+  };
   const BY_NAME = Object.fromEntries(SHIFTS.map((s) => [s.name, s]));
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -388,20 +393,28 @@
   let photoUrl = null;
   let worker = null;
   let reviewEntries = [];
+  let work = null; // Farbbild (max. 1600 px) für die Farbplan-Erkennung
+  let cp = null; // aktuelles Farbplan-Ergebnis
+  let cpMapping = [];
+  const STEPS = ['photoStep1', 'photoStepColor', 'photoStepCorners', 'photoStep2'];
+  const showStep = (id) => { STEPS.forEach((s) => { $(s).hidden = s !== id; }); $('sheet-photo').scrollTop = 0; };
+  const tick = () => new Promise((r) => setTimeout(r, 30));
 
   const pMonth = $('pMonth'), pYear = $('pYear');
   MONTHS.forEach((m, i) => pMonth.appendChild(new Option(m, i + 1)));
 
   function resetPhoto() {
     photoFile = null;
+    work = null;
+    cp = null;
+    cpMapping = [];
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = null;
     $('photoInput').value = '';
     $('photoPreview').hidden = true;
     $('photoGo').disabled = true;
     $('photoProgress').hidden = true;
-    $('photoStep1').hidden = false;
-    $('photoStep2').hidden = true;
+    showStep('photoStep1');
     $('photoPick').textContent = 'Foto aufnehmen / auswählen';
     pMonth.value = view.m + 1;
     pYear.value = view.y;
@@ -413,6 +426,8 @@
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     photoFile = f;
+    work = null;
+    cp = null;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(f);
     $('photoPreview').src = photoUrl;
@@ -507,6 +522,19 @@
     $('photoProgress').hidden = false;
     setProgress(3, 'Bild wird vorbereitet …');
     try {
+      await tick();
+      work = await loadWork(photoUrl);
+      setProgress(10, 'Farbplan wird gesucht …');
+      await tick();
+      cp = null;
+      try { cp = CP.analyze(work.img, { yearHint: parseInt(pYear.value, 10) || view.y }); }
+      catch (e) { console.error(e); }
+      if (cp && cp.ok) {
+        setProgress(100, 'Fertig');
+        showColorReview();
+        return;
+      }
+      setProgress(15, 'Kein Farbplan – Text wird gesucht …');
       const canvas = await prepareCanvas(photoUrl);
       progressHandler = (m) => {
         if (m.status === 'recognizing text') setProgress(25 + m.progress * 70, 'Text wird erkannt … ' + Math.round(m.progress * 100) + ' %');
@@ -576,9 +604,9 @@
     $('photoSummary').textContent = n
       ? n + (n === 1 ? ' Schicht erkannt' : ' Schichten erkannt') + (hd.month ? ' · ' + MONTHS[hd.month - 1] + (hd.year ? ' ' + hd.year : '') : '') + ' – bitte prüfen:'
       : 'Keine Schichten erkannt. Tipp: Foto gerade, scharf und gut beleuchtet aufnehmen; Datum (z. B. 01.12.) und Schicht (Früh/Spät/Nacht/Frei/Urlaub oder F/S/N) müssen sichtbar sein. Alternativ Monat/Jahr korrekt einstellen.';
-    $('photoStep1').hidden = true;
-    $('photoStep2').hidden = false;
+    showStep('photoStep2');
     $('photoApply').hidden = !n;
+    $('photoManual').hidden = !!n;
     updateApplyLabel();
   }
 
@@ -589,9 +617,225 @@
   }
 
   $('photoBack').onclick = () => {
-    $('photoStep2').hidden = true;
-    $('photoStep1').hidden = false;
+    showStep('photoStep1');
     $('photoProgress').hidden = true;
+  };
+
+  // ---------- Farbplan (Jahreskalender mit farbigen Feldern) ----------
+  const CP = window.ColorPlan;
+  // Standard-Zuordnung in der Reihenfolge der Farbklassen: Grün, Weiß, Türkis, Rot, Grau-Violett, Gelb
+  const CP_DEFAULT = ['Frühschicht', 'Spätschicht', 'Nachtschicht', 'Frei', 'Feiertag', 'Urlaub'];
+  const CP_SWATCH = ['#2e8b3c', '#ffffff', '#2aa08f', '#cf3a3a', '#a5a2cc', '#f5d90a'];
+
+  async function loadWork(url) {
+    const img = await loadImage(url);
+    const long = Math.max(img.naturalWidth, img.naturalHeight);
+    const scale = long > 1600 ? 1600 / long : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { canvas, img: ctx.getImageData(0, 0, canvas.width, canvas.height) };
+  }
+
+  function drawColorPreview() {
+    const cv = $('cpCanvas');
+    const r = cp.rect;
+    cv.width = r.width;
+    cv.height = r.height;
+    const ctx = cv.getContext('2d');
+    ctx.putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    cp.cells.forEach((c) => {
+      const type = c.cls >= 0 ? cpMapping[c.cls] : '';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+      ctx.fillStyle = type ? SHIFT_HEX[type] : '#000000';
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  function renderCpMap() {
+    const box = $('cpMap');
+    box.replaceChildren();
+    CP.COLOR_NAMES.forEach((name, i) => {
+      const row = document.createElement('div');
+      row.className = 'cprow';
+      const sw = document.createElement('i');
+      sw.className = 'sw';
+      sw.style.background = CP_SWATCH[i];
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = name;
+      const small = document.createElement('small');
+      small.textContent = cp.counts[i] + (cp.counts[i] === 1 ? ' Tag' : ' Tage');
+      nm.appendChild(small);
+      const sel = document.createElement('select');
+      SHIFTS.forEach((s) => sel.appendChild(new Option(s.name, s.name)));
+      sel.appendChild(new Option('Nicht übernehmen', ''));
+      sel.value = cpMapping[i];
+      sel.setAttribute('aria-label', 'Schicht für ' + name);
+      sel.onchange = () => { cpMapping[i] = sel.value; updateCpApply(); drawColorPreview(); };
+      row.append(sw, nm, sel);
+      box.appendChild(row);
+    });
+  }
+
+  function updateCpApply() {
+    const n = cp.cells.filter((c) => c.cls >= 0 && cpMapping[c.cls]).length;
+    $('cpApply').textContent = 'Übernehmen (' + n + ')';
+    $('cpApply').disabled = !n;
+  }
+
+  function fillCpYears() {
+    const sel = $('cpYear');
+    sel.replaceChildren();
+    const from = Math.min(cp.year, new Date().getFullYear()) - 2, to = Math.max(cp.year, new Date().getFullYear()) + 6;
+    for (let y = from; y <= to; y++) sel.appendChild(new Option(y, y));
+    sel.value = cp.year;
+  }
+
+  function showColorReview() {
+    if (!cpMapping.length) cpMapping = CP_DEFAULT.slice();
+    const days = cp.cells.length;
+    $('cpSummary').textContent = cp.ok
+      ? 'Farbplan erkannt: ' + days + ' Tage für ' + cp.year + ' – bitte prüfen:'
+      : '⚠ Erkennung unsicher (' + days + ' Tage für ' + cp.year + ') – bitte Vorschau prüfen oder die Ausrichtung anpassen:';
+    fillCpYears();
+    renderCpMap();
+    drawColorPreview();
+    updateCpApply();
+    showStep('photoStepColor');
+    $('photoProgress').hidden = true;
+  }
+
+  $('cpYear').onchange = () => {
+    cp = CP.reclassify(cp, parseInt($('cpYear').value, 10));
+    showColorReview();
+  };
+  $('cpBack').onclick = () => { showStep('photoStep1'); $('photoProgress').hidden = true; };
+  $('cpZoom').onclick = () => {
+    const zoom = $('cpWrap').classList.toggle('zoom');
+    $('cpZoom').textContent = zoom ? 'Vorschau verkleinern' : 'Vorschau vergrößern';
+    $('cpZoom').classList.toggle('on', zoom);
+  };
+  $('cpAdjust').onclick = () => openCorners(cp && cp.quad);
+  $('photoManual').onclick = () => openCorners(cp && cp.quad);
+
+  $('cpApply').onclick = () => {
+    let n = 0;
+    cp.cells.forEach((c) => {
+      const type = c.cls >= 0 ? cpMapping[c.cls] : '';
+      if (type) { setShift(c.date, type); n++; }
+    });
+    persist();
+    const now = new Date();
+    gotoMonth(cp.year, now.getFullYear() === cp.year ? now.getMonth() : 0);
+    closeSheet();
+    toast(n + ' Tage für ' + cp.year + ' übernommen');
+  };
+
+  // Ecken manuell setzen
+  let corners = [];
+  let dragIdx = -1;
+  const cornerCv = $('cornerCanvas'), loupe = $('loupe');
+
+  function openCorners(q) {
+    if (!work) return;
+    const w = work.canvas.width, h = work.canvas.height;
+    corners = (q || [[w * 0.08, h * 0.08], [w * 0.92, h * 0.08], [w * 0.92, h * 0.92], [w * 0.08, h * 0.92]]).map((p) => p.slice());
+    cornerCv.width = w;
+    cornerCv.height = h;
+    showStep('photoStepCorners');
+    drawCorners();
+  }
+
+  function drawCorners() {
+    const ctx = cornerCv.getContext('2d');
+    const s = cornerCv.width / (cornerCv.getBoundingClientRect().width || 340);
+    ctx.drawImage(work.canvas, 0, 0);
+    ctx.lineWidth = 2.5 * s;
+    ctx.strokeStyle = '#22d3ee';
+    ctx.beginPath();
+    corners.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    ctx.stroke();
+    corners.forEach((p, i) => {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], 9 * s, 0, Math.PI * 2);
+      ctx.fillStyle = i === dragIdx ? '#f43f5e' : 'rgba(34, 211, 238, .55)';
+      ctx.fill();
+      ctx.lineWidth = 2 * s;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    });
+  }
+
+  function drawLoupe(p) {
+    const lc = loupe.getContext('2d');
+    const size = 64;
+    lc.fillStyle = '#000';
+    lc.fillRect(0, 0, loupe.width, loupe.height);
+    lc.drawImage(work.canvas, p[0] - size / 2, p[1] - size / 2, size, size, 0, 0, loupe.width, loupe.height);
+    lc.strokeStyle = '#f43f5e';
+    lc.lineWidth = 2;
+    lc.beginPath();
+    lc.moveTo(loupe.width / 2, 0); lc.lineTo(loupe.width / 2, loupe.height);
+    lc.moveTo(0, loupe.height / 2); lc.lineTo(loupe.width, loupe.height / 2);
+    lc.stroke();
+  }
+
+  function pointerPos(e) {
+    const r = cornerCv.getBoundingClientRect();
+    return [(e.clientX - r.left) * cornerCv.width / r.width, (e.clientY - r.top) * cornerCv.height / r.height];
+  }
+
+  cornerCv.addEventListener('pointerdown', (e) => {
+    const p = pointerPos(e);
+    const s = cornerCv.width / cornerCv.getBoundingClientRect().width;
+    let best = -1, bd = 48 * s;
+    corners.forEach((c, i) => { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return;
+    dragIdx = best;
+    cornerCv.setPointerCapture(e.pointerId);
+    loupe.hidden = false;
+    loupe.style.left = best === 0 || best === 3 ? 'auto' : '8px';
+    loupe.style.right = best === 0 || best === 3 ? '8px' : 'auto';
+    drawLoupe(corners[dragIdx]);
+    drawCorners();
+    e.preventDefault();
+  });
+  cornerCv.addEventListener('pointermove', (e) => {
+    if (dragIdx < 0) return;
+    const p = pointerPos(e);
+    corners[dragIdx] = [Math.min(cornerCv.width, Math.max(0, p[0])), Math.min(cornerCv.height, Math.max(0, p[1]))];
+    drawLoupe(corners[dragIdx]);
+    drawCorners();
+  });
+  const endDrag = () => { dragIdx = -1; loupe.hidden = true; if (work) drawCorners(); };
+  cornerCv.addEventListener('pointerup', endDrag);
+  cornerCv.addEventListener('pointercancel', endDrag);
+
+  $('cornerBack').onclick = () => (cp ? showColorReview() : showStep('photoStep1'));
+  $('cornerGo').onclick = async () => {
+    const btn = $('cornerGo');
+    btn.disabled = true;
+    btn.textContent = 'Wird erkannt …';
+    await tick();
+    try {
+      const res = CP.analyze(work.img, { quad: corners, yearHint: parseInt(pYear.value, 10) || view.y });
+      if (res) { cp = res; showColorReview(); }
+      else toast('Rahmen ungültig – bitte Ecken neu setzen', true);
+    } catch (err) {
+      console.error(err);
+      toast('Erkennung fehlgeschlagen', true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Erkennen';
+    }
   };
   $('photoApply').onclick = () => {
     const chosen = reviewEntries.filter((e) => e.on);

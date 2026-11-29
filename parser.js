@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  const TYPES = ['Frühschicht', 'Spätschicht', 'Nachtschicht', 'Frei', 'Urlaub', 'Betriebsruhe'];
+  const TYPES = ['Frühschicht', 'Spätschicht', 'Nachtschicht', 'Frei', 'Urlaub', 'Feiertag', 'Betriebsruhe'];
   const MONTH_NAMES = {
     januar: 1, janner: 1, februar: 2, marz: 3, maerz: 3, april: 4, mai: 5, juni: 6,
     juli: 7, august: 8, september: 9, oktober: 10, november: 11, dezember: 12,
@@ -26,6 +26,7 @@
     if (/^(betriebs?(ruhe|ferien|urlaub)|werks?(ruhe|ferien)|stillstand|anlagenstillstand)/.test(f) ||
       f === 'br' || f === 'bru' || f === 'betr' || f === 'ruhe') return 'Betriebsruhe';
     if (/^urlaub/.test(f) || f === 'u' || f === 'url') return 'Urlaub';
+    if (/^feiertag/.test(f) || f === 'ft') return 'Feiertag';
     if (/^fr(ue?|ii|i)h/.test(f) || f === 'f' || f === 'f1' || f === 'fs' || f === 'fd') return 'Frühschicht';
     if (/^sp(a|ae)t/.test(f) || f === 's' || f === 's2' || f === 'sd') return 'Spätschicht';
     if (/^nacht/.test(f) || f === 'n' || f === 'n3') return 'Nachtschicht';
